@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小购 · 智能客服</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="小购首页">
+        <span class="brand-mark">购</span>
+        <span>小购客服</span>
+      </a>
+      <span class="online"><i></i> 智能客服在线</span>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">SHOPPING ASSISTANT</p>
+      <h1>你好，有什么可以帮你？</h1>
+      <p>关于订单、物流、售后或商品的问题，都可以问我。</p>
+    </section>
+
+    <section class="chat-card" aria-label="客服问答">
+      <div class="chat-heading">
+        <div class="avatar">购</div>
+        <div>
+          <strong>小购智能客服</strong>
+          <span>常见购物问题，即问即答</span>
+        </div>
+      </div>
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="message-row">
+          <div class="avatar small">购</div>
+          <div class="bubble assistant-bubble">
+            你好！我是小购，有关发货、退换货、退款等问题都可以问我。
+          </div>
+        </div>
+        <div class="quick-questions" aria-label="常见问题">
+          <button type="button">我的快递到哪里了？</button>
+          <button type="button">退款一般多久到账？</button>
+          <button type="button">商品可以七天无理由退货吗？</button>
+        </div>
+      </div>
+      <form id="question-form" class="composer">
+        <label class="sr-only" for="question">输入你的问题</label>
+        <input id="question" name="question" maxlength="200" autocomplete="off"
+               placeholder="请输入你的问题…" required>
+        <button id="send" type="submit">发送 <span aria-hidden="true">➤</span></button>
+      </form>
+      <p class="disclaimer">回答由 FAQ 模型生成，仅供参考；复杂问题请联系人工客服。</p>
+    </section>
+    <footer>本地演示 · 中文购物 FAQ 自动问答</footer>
+  </main>
+  <script>
+    const form = document.querySelector("#question-form");
+    const input = document.querySelector("#question");
+    const send = document.querySelector("#send");
+    const messages = document.querySelector("#messages");
+
+    function addMessage(text, className) {
+      const row = document.createElement("div");
+      row.className = `message-row ${className}`;
+      const bubble = document.createElement("div");
+      bubble.className = `bubble ${className === "from-user" ? "user-bubble" : "assistant-bubble"}`;
+      bubble.textContent = text;
+      row.appendChild(bubble);
+      messages.appendChild(row);
+      messages.scrollTop = messages.scrollHeight;
+      return bubble;
+    }
+
+    document.querySelectorAll(".quick-questions button").forEach((button) => {
+      button.addEventListener("click", () => {
+        input.value = button.textContent;
+        form.requestSubmit();
+      });
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question || send.disabled) return;
+      addMessage(question, "from-user");
+      input.value = "";
+      send.disabled = true;
+      const reply = addMessage("正在查询…", "from-assistant");
+      try {
+        const response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "请求失败，请稍后重试。");
+        const confidence = `${(result.confidence * 100).toFixed(1)}%`;
+        reply.textContent = `${result.answer}\n\n匹配度：${confidence}`;
+        if (!result.matched && result.suggestions.length) {
+          const suggestions = result.suggestions
+            .map((item) => item.intent)
+            .join("、");
+          reply.textContent += `\n你也可以试着询问：${suggestions}`;
+        }
+      } catch (error) {
+        reply.textContent = `暂时无法获取回答：${error.message}`;
+      } finally {
+        send.disabled = false;
+        input.focus();
+        messages.scrollTop = messages.scrollHeight;
+      }
+    });
+  </script>
+</body>
+</html>
